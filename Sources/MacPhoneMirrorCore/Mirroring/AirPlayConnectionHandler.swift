@@ -187,23 +187,22 @@ final class AirPlayConnectionHandler: @unchecked Sendable {
             let contentType = headers["content-type"]
             let hasPlistContentType = contentType?.contains("apple-binary-plist") == true
 
-            if hasPlistContentType, !body.isEmpty {
-                if let plist = try PropertyListSerialization.propertyList(from: body, format: nil) as? [String: Any],
-                   let qualifier = plist["qualifier"] as? [String],
-                   qualifier.first == "txtAirPlay"
-                {
-                    let bodyData = try identity.txtAirPlayInfoPlistData()
-                    sendResponse(
-                        status: "200 OK",
-                        headers: [
-                            "Content-Type": "application/x-apple-binary-plist",
-                            "Content-Length": "\(bodyData.count)",
-                        ],
-                        body: bodyData,
-                        cSeq: cSeq
-                    )
-                    return
-                }
+            if hasPlistContentType, !body.isEmpty,
+               let plist = try PropertyListSerialization.propertyList(from: body, format: nil) as? [String: Any],
+               let qualifier = plist["qualifier"] as? [String],
+               qualifier.first == "txtAirPlay"
+            {
+                let bodyData = try identity.txtAirPlayInfoPlistData()
+                sendResponse(
+                    status: "200 OK",
+                    headers: [
+                        "Content-Type": "application/x-apple-binary-plist",
+                        "Content-Length": "\(bodyData.count)",
+                    ],
+                    body: bodyData,
+                    cSeq: cSeq
+                )
+                return
             }
 
             if hasPlistContentType {
