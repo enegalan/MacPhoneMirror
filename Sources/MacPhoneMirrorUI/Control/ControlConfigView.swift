@@ -162,7 +162,7 @@ public struct AssistiveTouchGuideView: View {
                     4,
                     "Pair this Mac",
                     "Keep \(AppInfo.displayName) open. Tap Devices → Bluetooth Devices, "
-                        + "then tap \(AppInfo.displayName) or your Mac's name."
+                        + "then tap \(AppInfo.bluetoothAdvertisedName) or your Mac's name."
                 )
                 guideStep(
                     5,

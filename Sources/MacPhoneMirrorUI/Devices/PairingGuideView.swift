@@ -135,7 +135,7 @@ public struct PairingGuideView: View {
                 number: "4",
                 title: "Pair this Mac",
                 detail: "In AssistiveTouch, tap Devices → Bluetooth Devices. "
-                    + "Tap \(AppInfo.displayName) or your Mac's name. After it pairs, you can click in the mirror window."
+                    + "Tap \(AppInfo.bluetoothAdvertisedName) or your Mac's name. After it pairs, you can click in the mirror window."
             )
         }
     }

@@ -34,6 +34,7 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
     var batteryLevelChar: CBMutableCharacteristic?
 
     var isAdvertisingActive = false
+    var advertiseShortHIDUUID = true
     var wantsAdvertising = false
     var servicesInstalled = false
     var servicesInstalling = false
@@ -93,11 +94,6 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             lock.lock()
             wantsAdvertising = true
-            if isAdvertisingActive {
-                lock.unlock()
-                continuation.resume()
-                return
-            }
             connectWaiters.append(continuation)
             let needsStart = peripheralManager == nil
             lock.unlock()
@@ -402,18 +398,51 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         lock.unlock()
         guard wants else { return }
         if installed {
-            startAdvertisingNow()
+            resumeAdvertisingIfNeeded()
         } else {
             installServices()
         }
     }
 
-    /// Begins BLE advertising with the app display name and HID service UUID.
+    /// Restarts advertising when the radio went idle after a pair that later dropped.
+    /// CoreBluetooth stops advertising on connect and does not expose a disconnect callback.
+    func resumeAdvertisingIfNeeded() {
+        guard let peripheralManager, peripheralManager.state == .poweredOn else { return }
+        lock.lock()
+        let wants = wantsAdvertising
+        let installed = servicesInstalled
+        let hasSubscribers = !subscribedCentralIDs.isEmpty
+        lock.unlock()
+        guard wants, installed else { return }
+        if hasSubscribers {
+            resumeConnectWaiters(error: nil)
+            return
+        }
+        if peripheralManager.isAdvertising {
+            lock.lock()
+            isAdvertisingActive = true
+            lock.unlock()
+            resumeConnectWaiters(error: nil)
+            return
+        }
+        lock.lock()
+        isAdvertisingActive = false
+        lock.unlock()
+        startAdvertisingNow()
+    }
+
+    /// Begins BLE advertising with a short local name and the 16-bit HID service UUID.
     func startAdvertisingNow() {
         guard let peripheralManager else { return }
+        if peripheralManager.isAdvertising {
+            return
+        }
+        let hidUUID = advertiseShortHIDUUID
+            ? BluetoothHIDProfile.hidServiceAdvertised
+            : BluetoothHIDProfile.hidService
         peripheralManager.startAdvertising([
-            CBAdvertisementDataLocalNameKey: AppInfo.displayName,
-            CBAdvertisementDataServiceUUIDsKey: [BluetoothHIDProfile.hidService],
+            CBAdvertisementDataLocalNameKey: AppInfo.bluetoothAdvertisedName,
+            CBAdvertisementDataServiceUUIDsKey: [hidUUID],
         ])
     }
 }

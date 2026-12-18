@@ -23,6 +23,9 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         case .poweredOff:
             lock.lock()
             isAdvertisingActive = false
+            subscribedCentrals.removeAll()
+            subscribedCharacteristicIDs.removeAll()
+            subscribedCentralIDs.removeAll()
             lock.unlock()
             AppLogger.warning("Bluetooth powered off — HID control unavailable", category: .bluetooth)
         case .unsupported:
@@ -57,7 +60,7 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
             servicesInstalled = true
             servicesInstalling = false
             lock.unlock()
-            startAdvertisingNow()
+            resumeAdvertisingIfNeeded()
         default:
             break
         }
@@ -68,7 +71,19 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         if let error {
             lock.lock()
             isAdvertisingActive = false
+            let canFallback = advertiseShortHIDUUID
+            if canFallback {
+                advertiseShortHIDUUID = false
+            }
             lock.unlock()
+            if canFallback {
+                AppLogger.warning(
+                    "HID advertising with UUID 1812 failed (\(error.localizedDescription)); retrying 128-bit UUID",
+                    category: .bluetooth
+                )
+                startAdvertisingNow()
+                return
+            }
             AppLogger.error("HID advertising failed: \(error.localizedDescription)", category: .bluetooth)
             resumeConnectWaiters(error: error)
             return
@@ -93,7 +108,10 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
             return
         }
 
-        AppLogger.info("Bluetooth HID advertising as '\(AppInfo.displayName)'", category: .bluetooth)
+        AppLogger.info(
+            "Bluetooth HID advertising as '\(AppInfo.bluetoothAdvertisedName)'",
+            category: .bluetooth
+        )
         resumeConnectWaiters(error: nil)
     }
 
@@ -149,8 +167,12 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         } else {
             subscribedCharacteristicIDs[central.identifier] = chars
         }
+        let remainingSubscribers = !subscribedCentralIDs.isEmpty
         lock.unlock()
         AppLogger.info("iPhone unsubscribed from \(characteristic.uuid)", category: .bluetooth)
+        if !remainingSubscribers {
+            resumeAdvertisingIfNeeded()
+        }
     }
 
     /// Re-enables notify flow and drains any queued HID report updates.

@@ -9,6 +9,16 @@ enum BluetoothHIDProfile {
     nonisolated(unsafe) static let batteryService = CBUUID(string: "0000180F-0000-1000-8000-00805F9B34FB")
     nonisolated(unsafe) static let deviceInformationService = CBUUID(string: "0000180A-0000-1000-8000-00805F9B34FB")
     nonisolated(unsafe) static let hidService = CBUUID(string: "00001812-0000-1000-8000-00805F9B34FB")
+    /// Advertising only: iOS HID discovery looks for the 16-bit UUID `0x1812`.
+    /// GATT registration still uses the 128-bit form because CoreBluetooth rejects
+    /// short SIG UUIDs on `add(_:)`.
+    nonisolated(unsafe) static let hidServiceAdvertised = CBUUID(string: "1812")
+
+    /// Local names longer than 8 UTF-8 bytes are omitted from the advertisement,
+    /// so iOS lists the Mac as "Accessory".
+    static let advertisedLocalNameMaxUTF8Count = 8
+    /// 8-byte advertised form of MacPhoneMirror.
+    static let advertisedName = "MacPhMir"
 
     nonisolated(unsafe) static let reportReference = CBUUID(string: "00002908-0000-1000-8000-00805F9B34FB")
     nonisolated(unsafe) static let externalReportReference = CBUUID(string: "00002907-0000-1000-8000-00805F9B34FB")
@@ -47,6 +57,14 @@ enum BluetoothHIDProfile {
     /// Packs report ID + type for a HID Report Reference descriptor.
     static func reportReference(_ id: ReportID, _ type: ReportType) -> Data {
         Data([id.rawValue, type.rawValue])
+    }
+
+    /// BLE local name that fits in the advertisement with the HID service UUID.
+    static func advertisedLocalName(_ displayName: String) -> String {
+        if displayName.utf8.count <= advertisedLocalNameMaxUTF8Count {
+            return displayName
+        }
+        return advertisedName
     }
 
     /// Absolute mouse (AssistiveTouch) + keyboard + consumer control.
