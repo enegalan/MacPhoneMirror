@@ -15,6 +15,11 @@ public enum AppInfo {
             ?? name
     }
 
+    /// Name shown on the iPhone during AssistiveTouch Bluetooth pairing.
+    public static var bluetoothAdvertisedName: String {
+        BluetoothHIDProfile.advertisedLocalName(displayName)
+    }
+
     public static var version: String {
         bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }

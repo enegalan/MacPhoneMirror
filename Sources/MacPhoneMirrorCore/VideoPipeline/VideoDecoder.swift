@@ -107,10 +107,8 @@ public final class VideoDecoder: @unchecked Sendable {
     /// Async DecodeFrame with low-latency drop when in-flight exceeds the cap; auto-configures if needed.
     public func decode(sampleBuffer: CMSampleBuffer) {
         guard let session = decompressionSession else {
-            if let formatDesc = CMSampleBufferGetFormatDescription(sampleBuffer) {
-                if configure(with: formatDesc) {
-                    decode(sampleBuffer: sampleBuffer)
-                }
+            if let formatDesc = CMSampleBufferGetFormatDescription(sampleBuffer), configure(with: formatDesc) {
+                decode(sampleBuffer: sampleBuffer)
             }
             return
         }
