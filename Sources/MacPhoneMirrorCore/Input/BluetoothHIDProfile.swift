@@ -59,6 +59,36 @@ enum BluetoothHIDProfile {
         Data([id.rawValue, type.rawValue])
     }
 
+    /// Subscription identity for a local HID characteristic.
+    /// Mouse, keyboard, and consumer reports share UUID `0x2A4D`, so Report Reference
+    /// bytes distinguish those instances. Other characteristics are unique by UUID.
+    static func subscriptionKey(for characteristic: CBCharacteristic) -> String? {
+        if characteristic.uuid != report {
+            return characteristic.uuid.uuidString
+        }
+        guard let reference = reportReferenceValue(from: characteristic) else {
+            return nil
+        }
+        return "\(report.uuidString):\(reference.0):\(reference.1)"
+    }
+
+    /// Reads the HID Report Reference descriptor as `(report ID, report type)`.
+    static func reportReferenceValue(from characteristic: CBCharacteristic) -> (UInt8, UInt8)? {
+        for descriptor in characteristic.descriptors ?? [] where descriptor.uuid == reportReference {
+            let bytes: Data? = if let data = descriptor.value as? Data {
+                data
+            } else if let data = descriptor.value as? NSData {
+                data as Data
+            } else {
+                nil
+            }
+            if let bytes, bytes.count >= 2 {
+                return (bytes[0], bytes[1])
+            }
+        }
+        return nil
+    }
+
     /// BLE local name that fits in the advertisement with the HID service UUID.
     static func advertisedLocalName(_ displayName: String) -> String {
         if displayName.utf8.count <= advertisedLocalNameMaxUTF8Count {

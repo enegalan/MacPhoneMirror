@@ -43,7 +43,9 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
     var pendingNotifyQueues: [ObjectIdentifier: [Data]] = [:]
     var pendingNotifyCharacteristics: [ObjectIdentifier: CBMutableCharacteristic] = [:]
     var subscribedCentrals: [UUID: CBCentral] = [:]
-    var subscribedCharacteristicIDs: [UUID: Set<CBUUID>] = [:]
+    /// Per-central subscription keys. Report characteristics share one UUID, so keys
+    /// identify the characteristic instance rather than `characteristic.uuid`.
+    var subscribedCharacteristicKeys: [UUID: Set<String>] = [:]
     var subscribedCentralIDs: Set<UUID> = []
     var cachedMouse = Data([0, 0, 0, 0, 0, 0])
     var cachedKeyboard = Data([0, 0, 0, 0, 0, 0, 0, 0])
@@ -437,6 +439,14 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         if peripheralManager.isAdvertising {
             return
         }
+        guard lock.withLock({ wantsAdvertising }) else {
+            resumeConnectWaiters(error: NSError(
+                domain: AppInfo.name,
+                code: 409,
+                userInfo: [NSLocalizedDescriptionKey: "Bluetooth HID advertising was cancelled before it started."]
+            ))
+            return
+        }
         let hidUUID = advertiseShortHIDUUID
             ? BluetoothHIDProfile.hidServiceAdvertised
             : BluetoothHIDProfile.hidService
@@ -444,5 +454,25 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
             CBAdvertisementDataLocalNameKey: AppInfo.bluetoothAdvertisedName,
             CBAdvertisementDataServiceUUIDsKey: [hidUUID],
         ])
+    }
+
+    /// Notify characteristics whose CoreBluetooth instances distinguish shared Report UUIDs.
+    func notifyCharacteristics() -> [CBMutableCharacteristic] {
+        [
+            mouseReportChar,
+            keyboardReportChar,
+            consumerReportChar,
+            bootMouseChar,
+            bootKeyboardChar,
+            batteryLevelChar,
+        ].compactMap(\.self)
+    }
+
+    /// Resolves a subscribe/unsubscribe callback characteristic to a stable subscription key.
+    func subscriptionKey(for characteristic: CBCharacteristic) -> String? {
+        if let stored = notifyCharacteristics().first(where: { $0 === characteristic }) {
+            return BluetoothHIDProfile.subscriptionKey(for: stored)
+        }
+        return BluetoothHIDProfile.subscriptionKey(for: characteristic)
     }
 }

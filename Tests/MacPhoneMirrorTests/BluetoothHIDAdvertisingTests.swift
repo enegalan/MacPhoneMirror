@@ -59,4 +59,48 @@ struct BluetoothHIDAdvertisingTests {
                 == BluetoothHIDProfile.advertisedLocalName(AppInfo.displayName)
         )
     }
+
+    /// Mouse, keyboard, and consumer reports share UUID 0x2A4D and must stay distinct subscriptions.
+    @Test func reportSubscriptionKeysDistinguishSharedUUID() {
+        let mouse = makeReportCharacteristic(.mouse)
+        let keyboard = makeReportCharacteristic(.keyboard)
+        let consumer = makeReportCharacteristic(.consumer)
+
+        #expect(mouse.uuid == keyboard.uuid)
+        #expect(mouse.uuid == consumer.uuid)
+        let mouseKey = BluetoothHIDProfile.subscriptionKey(for: mouse)
+        let keyboardKey = BluetoothHIDProfile.subscriptionKey(for: keyboard)
+        let consumerKey = BluetoothHIDProfile.subscriptionKey(for: consumer)
+        #expect(mouseKey != keyboardKey)
+        #expect(mouseKey != consumerKey)
+        #expect(keyboardKey != consumerKey)
+        #expect(mouseKey != nil)
+    }
+
+    /// A Report characteristic without a Report Reference cannot identify which instance unsubscribed.
+    @Test func reportSubscriptionKeyRequiresReportReference() {
+        let bareReport = CBMutableCharacteristic(
+            type: BluetoothHIDProfile.report,
+            properties: [.notify],
+            value: nil,
+            permissions: [.readable]
+        )
+        #expect(BluetoothHIDProfile.subscriptionKey(for: bareReport) == nil)
+    }
+
+    private func makeReportCharacteristic(_ id: BluetoothHIDProfile.ReportID) -> CBMutableCharacteristic {
+        let characteristic = CBMutableCharacteristic(
+            type: BluetoothHIDProfile.report,
+            properties: [.notify],
+            value: nil,
+            permissions: [.readable]
+        )
+        characteristic.descriptors = [
+            CBMutableDescriptor(
+                type: BluetoothHIDProfile.reportReference,
+                value: BluetoothHIDProfile.reportReference(id, .input)
+            ),
+        ]
+        return characteristic
+    }
 }
