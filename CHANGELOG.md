@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.6] - 2026-12-20
+
+### Fixed
+
+- BLE HID advertises `MacPhMir` with the 16-bit HID UUID so iOS lists the Mac instead of **Accessory**
+- Pairing guides show the Bluetooth advertised name used during AssistiveTouch pairing
+- HID advertising restarts after the iPhone unsubscribes
+- Shared HID Report characteristics stay distinct through Report Reference descriptors
+- Held pointer, keyboard, and consumer input is cleared when the last HID subscriber disconnects
+- Includes the 1.5.5 packaged-app launch fix; that tag had no GitHub Release
+
+### Changed
+
+- Mirror windows are screen-shaped: video fills the window under a transparent title bar
+- Removed phone-frame chrome and Appearance chassis settings
+
+---
+
 ## [1.5.5] - 2026-09-07
 
 ### Fixed
