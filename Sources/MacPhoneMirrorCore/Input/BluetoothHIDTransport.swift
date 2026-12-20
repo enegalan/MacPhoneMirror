@@ -265,6 +265,19 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         return activeButtons
     }
 
+    /// Clears held buttons, keys, and consumer usage so a later subscriber cannot inherit them.
+    /// Releases can be dropped after the last unsubscribe, while discovery restarts.
+    func resetInputState() {
+        lock.lock()
+        activeButtons = 0
+        cachedMouse = HIDMouseReport(buttons: 0, x: lastAbsX, y: lastAbsY, wheel: 0).rawData
+        cachedKeyboard = HIDKeyboardReport().rawData
+        cachedConsumer = Data([0, 0])
+        lock.unlock()
+        pendingNotifyQueues.removeAll()
+        pendingNotifyCharacteristics.removeAll()
+    }
+
     // MARK: - Transmit
 
     /// Caches and notifies the absolute mouse report (report protocol only, not boot mouse).

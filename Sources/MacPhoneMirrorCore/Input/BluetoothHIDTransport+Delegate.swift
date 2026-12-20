@@ -185,6 +185,7 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         lock.unlock()
         AppLogger.info("iPhone unsubscribed from \(characteristic.uuid)", category: .bluetooth)
         if key != nil, !remainingSubscribers {
+            resetInputState()
             resumeAdvertisingIfNeeded()
         }
     }

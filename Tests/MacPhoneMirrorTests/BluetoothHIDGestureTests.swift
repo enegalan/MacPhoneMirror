@@ -4,6 +4,7 @@ import Testing
 
 // Cancellation cleanup for HID gesture helpers that sleep between press/release reports.
 
+@Suite(.serialized)
 struct BluetoothHIDGestureTests {
     @Test func clickLeftCancellationReleasesButton() async {
         let transport = BluetoothHIDTransport.shared
@@ -61,6 +62,24 @@ struct BluetoothHIDGestureTests {
         task.cancel()
         _ = try? await task.value
 
+        #expect(transport.cachedConsumer == Data([0, 0]))
+    }
+
+    /// Last-unsubscribe discovery can drop a later release; reset so the next subscribe is idle.
+    @Test func resetInputStateClearsHeldReports() {
+        let transport = BluetoothHIDTransport.shared
+        _ = transport.setButton(.left, pressed: true)
+        transport.transmitMouseReport(
+            HIDMouseReport(buttons: MouseButton.left.rawValue, x: 120, y: 240, wheel: 0)
+        )
+        transport.transmitKeyboardReport(HIDKeyboardReport(modifiers: 0x01, keyCodes: [0x04]))
+        transport.transmitConsumerReport(ConsumerUsage.power.rawValue)
+
+        transport.resetInputState()
+
+        #expect(transport.getActiveButtons() == 0)
+        #expect(transport.cachedMouse[0] == 0)
+        #expect(transport.cachedKeyboard == Data([0, 0, 0, 0, 0, 0, 0, 0]))
         #expect(transport.cachedConsumer == Data([0, 0]))
     }
 }
