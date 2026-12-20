@@ -259,7 +259,10 @@ final class AirPlayAudioServer: @unchecked Sendable {
                 break
             }
             if label == "data" {
-                guard hasExpectedPeer, matchesExpectedPeer(sourceAddress, length: sourceLength), hasCryptoMaterial else { continue }
+                guard hasExpectedPeer, matchesExpectedPeer(sourceAddress, length: sourceLength) else {
+                    continue
+                }
+                guard hasCryptoMaterial else { continue }
                 let packet = Data(buffer.prefix(received))
                 if !didLogFirstData {
                     didLogFirstData = true

@@ -56,7 +56,8 @@ public struct MirrorViewportView: View {
     private func pointerDragGesture(viewportSize: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard AppPreferences.enableMouseControl, acceptingPointerGesture || isDragging else { return }
+                guard AppPreferences.enableMouseControl else { return }
+                guard acceptingPointerGesture || isDragging else { return }
                 let point = value.location
                 let start = value.startLocation
                 let id = sessionID

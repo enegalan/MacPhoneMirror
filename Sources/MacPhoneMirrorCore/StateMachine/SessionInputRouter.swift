@@ -29,8 +29,8 @@ struct SessionInputRouter {
         viewportSize: CGSize,
         sessionID: String?
     ) async {
-        guard AppPreferences.enableMouseControl,
-              let sessionID = resolvedSessionID(sessionID),
+        guard AppPreferences.enableMouseControl else { return }
+        guard let sessionID = resolvedSessionID(sessionID),
               let normPoint = normalizedPoint(viewportPoint, viewportSize: viewportSize, sessionID: sessionID)
         else { return }
 
@@ -44,8 +44,8 @@ struct SessionInputRouter {
         viewportSize: CGSize,
         sessionID: String?
     ) async {
-        guard AppPreferences.enableMouseControl,
-              let sessionID = resolvedSessionID(sessionID),
+        guard AppPreferences.enableMouseControl else { return }
+        guard let sessionID = resolvedSessionID(sessionID),
               let normPoint = normalizedPoint(viewportPoint, viewportSize: viewportSize, sessionID: sessionID)
         else { return }
 
@@ -58,7 +58,8 @@ struct SessionInputRouter {
         viewportSize: CGSize,
         sessionID: String?
     ) async {
-        guard AppPreferences.enableMouseControl, let sessionID = resolvedSessionID(sessionID) else { return }
+        guard AppPreferences.enableMouseControl else { return }
+        guard let sessionID = resolvedSessionID(sessionID) else { return }
 
         if let normPoint = normalizedPoint(viewportPoint, viewportSize: viewportSize, sessionID: sessionID) {
             try? await send(.pointerTo(normalizedX: normPoint.x, normalizedY: normPoint.y), sessionID)

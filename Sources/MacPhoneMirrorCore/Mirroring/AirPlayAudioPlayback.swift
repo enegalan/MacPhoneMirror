@@ -91,7 +91,8 @@ final class AirPlayAudioPlayback: @unchecked Sendable {
 
     /// Decrypts and plays one RTP payload; drops markers, duplicates, and decode failures.
     private func handlePacketLocked(_ packet: Data) {
-        guard packet.count >= 12, hasCryptoMaterial else { return }
+        guard packet.count >= 12 else { return }
+        guard hasCryptoMaterial else { return }
 
         // Skip AAC-ELD "no data" markers (12-byte header only, or 16 with marker payload).
         if packet.count == 12 {
@@ -304,7 +305,7 @@ final class AirPlayAudioPlayback: @unchecked Sendable {
         var cookie = Data(count: 36)
         cookie.withUnsafeMutableBytes { raw in
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
-            // Writes a big-endian UInt32 into the cookie at `offset`.
+            /// Writes a big-endian UInt32 into the cookie at `offset`.
             func write32(_ value: UInt32, at offset: Int) {
                 base[offset] = UInt8((value >> 24) & 0xFF)
                 base[offset + 1] = UInt8((value >> 16) & 0xFF)
