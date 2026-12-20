@@ -23,6 +23,9 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         case .poweredOff:
             lock.lock()
             isAdvertisingActive = false
+            subscribedCentrals.removeAll()
+            subscribedCharacteristicKeys.removeAll()
+            subscribedCentralIDs.removeAll()
             lock.unlock()
             AppLogger.warning("Bluetooth powered off — HID control unavailable", category: .bluetooth)
         case .unsupported:
@@ -57,7 +60,7 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
             servicesInstalled = true
             servicesInstalling = false
             lock.unlock()
-            startAdvertisingNow()
+            resumeAdvertisingIfNeeded()
         default:
             break
         }
@@ -68,7 +71,28 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         if let error {
             lock.lock()
             isAdvertisingActive = false
+            let wantsAdvertising = wantsAdvertising
+            let canFallback = advertiseShortHIDUUID && wantsAdvertising
+            if canFallback {
+                advertiseShortHIDUUID = false
+            }
             lock.unlock()
+            guard wantsAdvertising else {
+                resumeConnectWaiters(error: NSError(
+                    domain: AppInfo.name,
+                    code: 409,
+                    userInfo: [NSLocalizedDescriptionKey: "Bluetooth HID advertising was cancelled before it started."]
+                ))
+                return
+            }
+            if canFallback {
+                AppLogger.warning(
+                    "HID advertising with UUID 1812 failed (\(error.localizedDescription)); retrying 128-bit UUID",
+                    category: .bluetooth
+                )
+                startAdvertisingNow()
+                return
+            }
             AppLogger.error("HID advertising failed: \(error.localizedDescription)", category: .bluetooth)
             resumeConnectWaiters(error: error)
             return
@@ -93,7 +117,10 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
             return
         }
 
-        AppLogger.info("Bluetooth HID advertising as '\(AppInfo.displayName)'", category: .bluetooth)
+        AppLogger.info(
+            "Bluetooth HID advertising as '\(AppInfo.bluetoothAdvertisedName)'",
+            category: .bluetooth
+        )
         resumeConnectWaiters(error: nil)
     }
 
@@ -105,9 +132,11 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
     ) {
         lock.lock()
         subscribedCentrals[central.identifier] = central
-        var chars = subscribedCharacteristicIDs[central.identifier] ?? []
-        chars.insert(characteristic.uuid)
-        subscribedCharacteristicIDs[central.identifier] = chars
+        if let key = subscriptionKey(for: characteristic) {
+            var keys = subscribedCharacteristicKeys[central.identifier] ?? []
+            keys.insert(key)
+            subscribedCharacteristicKeys[central.identifier] = keys
+        }
         subscribedCentralIDs.insert(central.identifier)
         let mouse = cachedMouse
         let keyboard = cachedKeyboard
@@ -140,17 +169,25 @@ extension BluetoothHIDTransport: CBPeripheralManagerDelegate {
         didUnsubscribeFrom characteristic: CBCharacteristic
     ) {
         lock.lock()
-        var chars = subscribedCharacteristicIDs[central.identifier] ?? []
-        chars.remove(characteristic.uuid)
-        if chars.isEmpty {
-            subscribedCharacteristicIDs.removeValue(forKey: central.identifier)
-            subscribedCentrals.removeValue(forKey: central.identifier)
-            subscribedCentralIDs.remove(central.identifier)
-        } else {
-            subscribedCharacteristicIDs[central.identifier] = chars
+        let key = subscriptionKey(for: characteristic)
+        if let key {
+            var keys = subscribedCharacteristicKeys[central.identifier] ?? []
+            keys.remove(key)
+            if keys.isEmpty {
+                subscribedCharacteristicKeys.removeValue(forKey: central.identifier)
+                subscribedCentrals.removeValue(forKey: central.identifier)
+                subscribedCentralIDs.remove(central.identifier)
+            } else {
+                subscribedCharacteristicKeys[central.identifier] = keys
+            }
         }
+        let remainingSubscribers = !subscribedCentralIDs.isEmpty
         lock.unlock()
         AppLogger.info("iPhone unsubscribed from \(characteristic.uuid)", category: .bluetooth)
+        if key != nil, !remainingSubscribers {
+            resetInputState()
+            resumeAdvertisingIfNeeded()
+        }
     }
 
     /// Re-enables notify flow and drains any queued HID report updates.

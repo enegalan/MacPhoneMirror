@@ -34,6 +34,7 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
     var batteryLevelChar: CBMutableCharacteristic?
 
     var isAdvertisingActive = false
+    var advertiseShortHIDUUID = true
     var wantsAdvertising = false
     var servicesInstalled = false
     var servicesInstalling = false
@@ -42,7 +43,9 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
     var pendingNotifyQueues: [ObjectIdentifier: [Data]] = [:]
     var pendingNotifyCharacteristics: [ObjectIdentifier: CBMutableCharacteristic] = [:]
     var subscribedCentrals: [UUID: CBCentral] = [:]
-    var subscribedCharacteristicIDs: [UUID: Set<CBUUID>] = [:]
+    /// Per-central subscription keys. Report characteristics share one UUID, so keys
+    /// identify the characteristic instance rather than `characteristic.uuid`.
+    var subscribedCharacteristicKeys: [UUID: Set<String>] = [:]
     var subscribedCentralIDs: Set<UUID> = []
     var cachedMouse = Data([0, 0, 0, 0, 0, 0])
     var cachedKeyboard = Data([0, 0, 0, 0, 0, 0, 0, 0])
@@ -93,11 +96,6 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             lock.lock()
             wantsAdvertising = true
-            if isAdvertisingActive {
-                lock.unlock()
-                continuation.resume()
-                return
-            }
             connectWaiters.append(continuation)
             let needsStart = peripheralManager == nil
             lock.unlock()
@@ -267,6 +265,19 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         return activeButtons
     }
 
+    /// Clears held buttons, keys, and consumer usage so a later subscriber cannot inherit them.
+    /// Releases can be dropped after the last unsubscribe, while discovery restarts.
+    func resetInputState() {
+        lock.lock()
+        activeButtons = 0
+        cachedMouse = HIDMouseReport(buttons: 0, x: lastAbsX, y: lastAbsY, wheel: 0).rawData
+        cachedKeyboard = HIDKeyboardReport().rawData
+        cachedConsumer = Data([0, 0])
+        lock.unlock()
+        pendingNotifyQueues.removeAll()
+        pendingNotifyCharacteristics.removeAll()
+    }
+
     // MARK: - Transmit
 
     /// Caches and notifies the absolute mouse report (report protocol only, not boot mouse).
@@ -402,18 +413,79 @@ public final class BluetoothHIDTransport: NSObject, PhoneInputTransport, @unchec
         lock.unlock()
         guard wants else { return }
         if installed {
-            startAdvertisingNow()
+            resumeAdvertisingIfNeeded()
         } else {
             installServices()
         }
     }
 
-    /// Begins BLE advertising with the app display name and HID service UUID.
+    /// Restarts advertising when the radio went idle after a pair that later dropped.
+    /// CoreBluetooth stops advertising on connect and does not expose a disconnect callback.
+    func resumeAdvertisingIfNeeded() {
+        guard let peripheralManager, peripheralManager.state == .poweredOn else { return }
+        lock.lock()
+        let wants = wantsAdvertising
+        let installed = servicesInstalled
+        let hasSubscribers = !subscribedCentralIDs.isEmpty
+        lock.unlock()
+        guard wants, installed else { return }
+        if hasSubscribers {
+            resumeConnectWaiters(error: nil)
+            return
+        }
+        if peripheralManager.isAdvertising {
+            lock.lock()
+            isAdvertisingActive = true
+            lock.unlock()
+            resumeConnectWaiters(error: nil)
+            return
+        }
+        lock.lock()
+        isAdvertisingActive = false
+        lock.unlock()
+        startAdvertisingNow()
+    }
+
+    /// Begins BLE advertising with a short local name and the 16-bit HID service UUID.
     func startAdvertisingNow() {
         guard let peripheralManager else { return }
+        if peripheralManager.isAdvertising {
+            return
+        }
+        guard lock.withLock({ wantsAdvertising }) else {
+            resumeConnectWaiters(error: NSError(
+                domain: AppInfo.name,
+                code: 409,
+                userInfo: [NSLocalizedDescriptionKey: "Bluetooth HID advertising was cancelled before it started."]
+            ))
+            return
+        }
+        let hidUUID = advertiseShortHIDUUID
+            ? BluetoothHIDProfile.hidServiceAdvertised
+            : BluetoothHIDProfile.hidService
         peripheralManager.startAdvertising([
-            CBAdvertisementDataLocalNameKey: AppInfo.displayName,
-            CBAdvertisementDataServiceUUIDsKey: [BluetoothHIDProfile.hidService],
+            CBAdvertisementDataLocalNameKey: AppInfo.bluetoothAdvertisedName,
+            CBAdvertisementDataServiceUUIDsKey: [hidUUID],
         ])
+    }
+
+    /// Notify characteristics whose CoreBluetooth instances distinguish shared Report UUIDs.
+    func notifyCharacteristics() -> [CBMutableCharacteristic] {
+        [
+            mouseReportChar,
+            keyboardReportChar,
+            consumerReportChar,
+            bootMouseChar,
+            bootKeyboardChar,
+            batteryLevelChar,
+        ].compactMap(\.self)
+    }
+
+    /// Resolves a subscribe/unsubscribe callback characteristic to a stable subscription key.
+    func subscriptionKey(for characteristic: CBCharacteristic) -> String? {
+        if let stored = notifyCharacteristics().first(where: { $0 === characteristic }) {
+            return BluetoothHIDProfile.subscriptionKey(for: stored)
+        }
+        return BluetoothHIDProfile.subscriptionKey(for: characteristic)
     }
 }
